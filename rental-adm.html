@@ -199,6 +199,7 @@
       <span id="sync-status">No conectado</span>
       <button onclick="openModal('modal-exportar')" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:rgba(255,255,255,.7);padding:6px 12px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer">⬇ Exportar</button>
       <button id="vincular-btn" onclick="openModal('modal-vincular')" style="display:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:rgba(255,255,255,.7);padding:6px 12px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer">Vincular ID</button>
+      <button id="save-drive-btn" onclick="saveToDrive()" style="display:none;background:#2e7d32;border:none;color:#fff;padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer">☁ Guardar</button>
       <button id="sync-btn" onclick="handleAuth()">Conectar Drive</button>
     </div>
   </div>
@@ -749,6 +750,7 @@ function initGoogleAuth() {
       accessToken = resp.access_token;
       document.getElementById("sync-status").textContent = "Drive conectado ✓";
       document.getElementById("sync-btn").textContent = "Sincronizar";
+      document.getElementById("save-drive-btn").style.display = "inline-block";
       await loadFromDrive();
       renderAll();
     }
@@ -804,8 +806,27 @@ async function loadFromDrive() {
 }
 
 async function saveToDrive() {
-  if (!accessToken) { saveLocal(); return; }
   saveLocal();
+  if (!accessToken) {
+    // Si no hay token, pedir autenticación y luego guardar
+    if (!tokenClient) { toast("Drive no conectado. Iniciá sesión primero."); return; }
+    return new Promise((resolve) => {
+      const origCallback = tokenClient.callback;
+      tokenClient.callback = async (resp) => {
+        accessToken = resp.access_token;
+        document.getElementById("sync-status").textContent = "Drive conectado ✓";
+        document.getElementById("sync-btn").textContent = "Sincronizar";
+        tokenClient.callback = origCallback;
+        await _doSaveToDrive();
+        resolve();
+      };
+      tokenClient.requestAccessToken({ prompt: "" });
+    });
+  }
+  await _doSaveToDrive();
+}
+
+async function _doSaveToDrive() {
   try {
     const blob = new Blob([JSON.stringify(STATE)], { type: "application/json" });
     let url, method;
@@ -821,6 +842,12 @@ async function saveToDrive() {
     }
     form.append("file", blob);
     const r = await fetch(url, { method, headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+    if (r.status === 401) {
+      // Token vencido — pedir nuevo y reintentar
+      accessToken = null;
+      await saveToDrive();
+      return;
+    }
     const d = await r.json();
     if (!driveFileId) {
       driveFileId = d.id;
