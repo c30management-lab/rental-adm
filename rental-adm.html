@@ -863,6 +863,7 @@ async function loadFromDrive() {
       );
       if (r.ok) {
         STATE = await r.json();
+        migrarState();
         toast("Datos cargados desde Drive ✓");
         return;
       }
@@ -881,12 +882,24 @@ async function loadFromDrive() {
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
       STATE = await r2.json();
+      migrarState();
       toast("Datos cargados desde Drive ✓");
     } else {
       loadLocalData();
       await saveToDrive();
     }
   } catch(e) { loadLocalData(); toast("Error al leer Drive, usando datos locales"); }
+}
+
+function migrarState() {
+  // Poblar inmuebles si vienen vacíos de Drive (migración)
+  if (!Array.isArray(STATE.inmuebles) || STATE.inmuebles.length === 0 || !STATE.inmuebles[0]?.id) {
+    STATE.inmuebles = JSON.parse(JSON.stringify(INMUEBLES_DEFAULT));
+  }
+  if (!STATE.gastosInmuebles) STATE.gastosInmuebles = {};
+  // Guardar migración en localStorage y subir a Drive
+  localStorage.setItem("rental_state", JSON.stringify(STATE));
+  _doSaveToDrive();
 }
 
 async function saveToDrive() {
