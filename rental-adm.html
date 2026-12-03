@@ -194,6 +194,7 @@
       <button class="nav-btn" onclick="showView('contratos')">Contratos</button>
       <button class="nav-btn" onclick="showView('calculadora')">IPC</button>
       <button class="nav-btn" onclick="showView('cuentacorriente')">Cta. Corriente</button>
+      <button class="nav-btn" onclick="showView('inmuebles')">Inmuebles</button>
     </div>
     <div id="auth-area">
       <span id="sync-status">No conectado</span>
@@ -379,6 +380,24 @@
         </div>
       </div>
       <div id="cc-content"></div>
+    </div>
+  </div>
+
+  <!-- INMUEBLES -->
+  <div id="view-inmuebles" class="view">
+    <div class="gap">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+        <div class="section-title" style="margin:0">🏘 Inmuebles</div>
+      </div>
+      <div id="inmuebles-list"></div>
+    </div>
+  </div>
+
+  <!-- DETALLE INMUEBLE -->
+  <div id="view-inmueble-detalle" class="view">
+    <div class="gap">
+      <button class="btn btn-ghost btn-sm" onclick="showView('inmuebles')" style="align-self:flex-start">← Volver</button>
+      <div id="inmueble-detalle-content"></div>
     </div>
   </div>
 </div>
@@ -629,6 +648,54 @@
   </div>
 </div>
 
+<!-- Modal: Registrar gasto de inmueble -->
+<div id="modal-gasto-inmueble" class="modal-bg">
+  <div class="modal">
+    <div class="modal-title">Registrar gasto</div>
+    <div class="gap">
+      <div class="form-group"><label class="form-label">Inmueble</label>
+        <select id="gi-inmueble" class="form-input" onchange="actualizarConceptosGasto()">
+          <option value="">— Elegir —</option>
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">Concepto</label>
+        <select id="gi-concepto" class="form-input"></select>
+      </div>
+      <div class="form-group"><label class="form-label">Mes</label><input id="gi-mes" type="month" class="form-input"></div>
+      <div class="form-group"><label class="form-label">Monto ($)</label><input id="gi-monto" type="number" class="form-input" placeholder="0"></div>
+      <div class="form-group"><label class="form-label">Notas (opcional)</label><input id="gi-nota" type="text" class="form-input" placeholder="Nro. boleta, período, etc."></div>
+      <div class="grid-2">
+        <button class="btn btn-ghost" onclick="closeModal('modal-gasto-inmueble')">Cancelar</button>
+        <button class="btn btn-green" onclick="guardarGastoInmueble()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Subir documento de inmueble -->
+<div id="modal-doc-inmueble" class="modal-bg">
+  <div class="modal">
+    <div class="modal-title">📄 Agregar documento</div>
+    <div class="gap">
+      <div class="form-group"><label class="form-label">Nombre del documento</label><input id="doc-nombre" type="text" class="form-input" placeholder="Título de propiedad, Contrato, etc."></div>
+      <div class="form-group"><label class="form-label">Tipo</label>
+        <select id="doc-tipo" class="form-input">
+          <option value="titulo">Título de propiedad</option>
+          <option value="contrato">Contrato de alquiler</option>
+          <option value="plano">Plano</option>
+          <option value="otro">Otro</option>
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">Link (Drive, Dropbox, etc.)</label><input id="doc-link" type="url" class="form-input" placeholder="https://..."></div>
+      <div class="form-group"><label class="form-label">Notas</label><input id="doc-nota" type="text" class="form-input" placeholder="Opcional"></div>
+      <div class="grid-2">
+        <button class="btn btn-ghost" onclick="closeModal('modal-doc-inmueble')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarDocInmueble()">Agregar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: Cargar IPC -->
 <div id="modal-ipc" class="modal-bg">
   <div class="modal">
@@ -648,8 +715,25 @@
 // ══════════════════════════════════════════════════════════════
 // STATE
 // ══════════════════════════════════════════════════════════════
+const INMUEBLES_DEFAULT = [
+  { id: "inm1", nombre: "La Tatenguita (De Diego)", direccion: "Los Cedros S/N Lote 12 Mza J, La Tatenguita, Santo Tomé", tipo: "casa", alquilado: true, gastos: ["Tasa Municipal Santo Tomé", "Impuesto Inmobiliario", "Expensas La Tatenguita"], docs: [] },
+  { id: "inm2", nombre: "9 de Julio 2656 (Sosa)", direccion: "9 de Julio 2656, Santa Fe", tipo: "departamento", alquilado: true, gastos: ["Expensas", "Electricidad", "Gas (Litoral Gas)"], docs: [] },
+  { id: "inm3", nombre: "Saavedra 1571, Santo Tomé (Popp)", direccion: "Saavedra 1571, Santo Tomé", tipo: "casa", alquilado: true, gastos: ["Tasa Municipal Santo Tomé", "Impuesto Inmobiliario", "Agua"], docs: [] },
+  { id: "inm4", nombre: "Cochabamba 4415 (Kemmerer/Verolin)", direccion: "Cochabamba 4415, Santa Fe", tipo: "casa", alquilado: true, gastos: ["Impuesto Inmobiliario", "Tasa Municipal", "Gas", "Electricidad"], docs: [] },
+  { id: "inm5", nombre: "Dpto. Catamarca - Torre Francisca", direccion: "Catamarca, Santa Fe (Torre Francisca)", tipo: "departamento", alquilado: false, gastos: ["Expensas", "Impuesto Municipal", "Agua", "Gas"], docs: [] },
+  { id: "inm6", nombre: "Dpto. Av. Córdoba, CABA", direccion: "Avenida Córdoba, CABA", tipo: "departamento", alquilado: false, gastos: ["Expensas", "ABL", "Electricidad"], docs: [] },
+  { id: "inm7", nombre: "Casa Arroyo Leyes", direccion: "Arroyo Leyes, Santa Fe", tipo: "casa", alquilado: false, gastos: ["Impuesto Inmobiliario", "Electricidad"], docs: [] },
+  { id: "inm8", nombre: "Dpto. Urquiza (Kees)", direccion: "Urquiza, Santa Fe", tipo: "departamento", alquilado: true, gastos: ["Expensas", "Tasa Municipal", "Impuesto Inmobiliario", "Agua"], docs: [] },
+  { id: "inm9", nombre: "Casa La Tatenguita (Rot Weib)", direccion: "La Tatenguita, Santo Tomé", tipo: "casa", alquilado: true, gastos: ["Tasa Municipal Santo Tomé", "Impuesto Inmobiliario", "Expensas La Tatenguita"], docs: [] },
+  { id: "inm10", nombre: "Casa San Lorenzo (desocupada)", direccion: "San Lorenzo, Santa Fe", tipo: "casa", alquilado: false, gastos: ["Tasa Municipal", "Impuesto Inmobiliario", "Agua", "Electricidad", "Gas"], docs: [] },
+  { id: "inm11", nombre: "Lote El Pirincho, Esperanza", direccion: "El Pirincho, Esperanza, Santa Fe", tipo: "lote", alquilado: false, gastos: ["Cuota del Loteo"], docs: [] },
+  { id: "inm12", nombre: "Lote Nuevos Aires", direccion: "Nuevos Aires, Santa Fe", tipo: "lote", alquilado: false, gastos: ["Cuota Mantenimiento", "Gastos Prorrateados"], docs: [] },
+];
+
 let STATE = {
   contratos: [],
+  inmuebles: JSON.parse(JSON.stringify(INMUEBLES_DEFAULT)),
+  gastosInmuebles: {},
   ipc: {
     "2026-01": 2.9,
     "2026-02": 2.9,
@@ -864,6 +948,11 @@ function saveLocal() { localStorage.setItem("rental_state", JSON.stringify(STATE
 function loadLocalData() {
   const s = localStorage.getItem("rental_state");
   if (s) { try { STATE = JSON.parse(s); } catch(e) {} }
+  // Inicializar inmuebles si no existen (migración de datos viejos)
+  if (!STATE.inmuebles || STATE.inmuebles.length === 0) {
+    STATE.inmuebles = JSON.parse(JSON.stringify(INMUEBLES_DEFAULT));
+  }
+  if (!STATE.gastosInmuebles) STATE.gastosInmuebles = {};
 }
 function save() { saveToDrive(); }
 
@@ -874,10 +963,11 @@ function showView(id) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
   document.getElementById(`view-${id}`).classList.add("active");
-  const map = { dashboard: 0, contratos: 1, calculadora: 2, cuentacorriente: 3 };
+  const map = { dashboard: 0, contratos: 1, calculadora: 2, cuentacorriente: 3, inmuebles: 4, "inmueble-detalle": 4 };
   if (map[id] !== undefined) document.querySelectorAll(".nav-btn")[map[id]].classList.add("active");
   if (id === "dashboard") renderDashboard();
   if (id === "contratos") renderContratos();
+  if (id === "inmuebles") renderInmuebles();
   if (id === "calculadora") renderIpcTabla();
   if (id === "detalle") renderDetalle();
   if (id === "cuentacorriente") {
@@ -2036,6 +2126,228 @@ document.querySelectorAll(".modal-bg").forEach(m => m.addEventListener("click", 
 // INIT
 // ══════════════════════════════════════════════════════════════
 function renderAll() { migrarConceptosBase(); renderDashboard(); renderContratos(); renderIpcTabla(); }
+
+// ══════════════════════════════════════════════════════════════
+// MÓDULO INMUEBLES
+// ══════════════════════════════════════════════════════════════
+let inmuebleActualId = null;
+let docInmuebleId = null;
+
+function renderInmuebles() {
+  const inms = STATE.inmuebles || [];
+  const mesActual = new Date().toISOString().slice(0,7);
+  const html = inms.map(inm => {
+    const gastosMes = calcGastosMesInmueble(inm.id, mesActual);
+    const badge = inm.alquilado
+      ? `<span class="badge badge-green">Alquilado</span>`
+      : `<span class="badge" style="background:var(--amber-lt);color:var(--amber)">Libre</span>`;
+    const tipoIcon = { casa: '🏠', departamento: '🏢', lote: '🌿' }[inm.tipo] || '🏠';
+    return `<div class="card" style="cursor:pointer" onclick="abrirInmueble('${inm.id}')">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div>
+          <div style="font-weight:700;font-size:15px">${tipoIcon} ${inm.nombre}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">${inm.direccion}</div>
+          <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${badge}
+            ${inm.gastos.map(g => `<span class="badge badge-navy" style="font-size:10px">${g}</span>`).join('')}
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div style="font-size:11px;color:var(--muted)">Gastos ${mesActual}</div>
+          <div style="font-weight:700;color:var(--red)">${gastosMes > 0 ? '$' + gastosMes.toLocaleString('es-AR') : '—'}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px">${(inm.docs||[]).length} doc${(inm.docs||[]).length !== 1 ? 's' : ''}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('inmuebles-list').innerHTML = `<div class="gap">${html}</div>`;
+}
+
+function calcGastosMesInmueble(inmId, mes) {
+  const gastos = (STATE.gastosInmuebles || {})[inmId] || [];
+  return gastos.filter(g => g.mes === mes).reduce((s, g) => s + (g.monto || 0), 0);
+}
+
+function abrirInmueble(id) {
+  inmuebleActualId = id;
+  const inm = STATE.inmuebles.find(x => x.id === id);
+  if (!inm) return;
+  renderDetalleInmueble();
+  showView('inmueble-detalle');
+}
+
+function renderDetalleInmueble() {
+  const inm = STATE.inmuebles.find(x => x.id === inmuebleActualId);
+  if (!inm) return;
+  const gastos = (STATE.gastosInmuebles || {})[inm.id] || [];
+  const tipoIcon = { casa: '🏠', departamento: '🏢', lote: '🌿' }[inm.tipo] || '🏠';
+
+  // Agrupar gastos por mes
+  const porMes = {};
+  gastos.forEach(g => {
+    if (!porMes[g.mes]) porMes[g.mes] = [];
+    porMes[g.mes].push(g);
+  });
+  const meses = Object.keys(porMes).sort().reverse();
+
+  // Resumen anual
+  const añoActual = new Date().getFullYear().toString();
+  const totalAño = gastos.filter(g => g.mes.startsWith(añoActual)).reduce((s,g) => s + (g.monto||0), 0);
+
+  // Docs
+  const docs = inm.docs || [];
+  const tiposDoc = { titulo: '📋', contrato: '📄', plano: '📐', otro: '📎' };
+  const docsHtml = docs.length === 0
+    ? `<div style="color:var(--muted);font-size:13px;padding:12px 0">No hay documentos cargados.</div>`
+    : docs.map((d,i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
+        <div>
+          <span>${tiposDoc[d.tipo]||'📎'} <strong>${d.nombre}</strong></span>
+          ${d.nota ? `<div style="font-size:11px;color:var(--muted)">${d.nota}</div>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          ${d.link ? `<a href="${d.link}" target="_blank" class="btn btn-ghost btn-sm">🔗 Abrir</a>` : ''}
+          <button class="btn btn-ghost btn-sm" onclick="eliminarDocInmueble(${i})" style="color:var(--red)">✕</button>
+        </div>
+      </div>`).join('');
+
+  const gastosTabla = meses.map(mes => {
+    const items = porMes[mes];
+    const total = items.reduce((s,g) => s + (g.monto||0), 0);
+    return `<div style="margin-bottom:14px">
+      <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px">${mes}</div>
+      ${items.map((g,gi) => {
+        const idx = gastos.indexOf(g);
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
+          <div>
+            <span style="font-size:14px">${g.concepto}</span>
+            ${g.nota ? `<span style="font-size:11px;color:var(--muted);margin-left:6px">${g.nota}</span>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-weight:600">$${(g.monto||0).toLocaleString('es-AR')}</span>
+            <button onclick="eliminarGastoInmueble('${inm.id}',${idx})" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px">✕</button>
+          </div>
+        </div>`;
+      }).join('')}
+      <div style="text-align:right;font-weight:700;padding-top:6px">Total: $${total.toLocaleString('es-AR')}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('inmueble-detalle-content').innerHTML = `
+    <div class="gap">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div>
+            <div style="font-size:18px;font-weight:800">${tipoIcon} ${inm.nombre}</div>
+            <div style="color:var(--muted);font-size:13px;margin-top:4px">${inm.direccion}</div>
+          </div>
+          <span class="badge ${inm.alquilado ? 'badge-green' : ''}" style="${!inm.alquilado ? 'background:var(--amber-lt);color:var(--amber)' : ''}">${inm.alquilado ? 'Alquilado' : 'Libre'}</span>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          ${inm.gastos.map(g => `<span class="badge badge-navy" style="font-size:11px">${g}</span>`).join('')}
+        </div>
+        <div style="margin-top:14px;display:flex;gap:8px">
+          <button class="btn btn-primary btn-sm" onclick="openModalGastoInmueble('${inm.id}')">+ Registrar gasto</button>
+          <button class="btn btn-ghost btn-sm" onclick="openModalDocInmueble('${inm.id}')">📄 Agregar doc</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📄 Documentos</div>
+        ${docsHtml}
+        <button class="btn btn-ghost btn-sm" onclick="openModalDocInmueble('${inm.id}')" style="margin-top:10px">+ Agregar documento</button>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <div class="card-title" style="margin:0">💸 Gastos registrados</div>
+          <div style="font-size:13px;color:var(--muted)">Total ${añoActual}: <strong style="color:var(--red)">$${totalAño.toLocaleString('es-AR')}</strong></div>
+        </div>
+        ${gastos.length === 0
+          ? `<div style="color:var(--muted);font-size:13px">No hay gastos registrados.</div>`
+          : gastosTabla}
+        <button class="btn btn-primary btn-sm" onclick="openModalGastoInmueble('${inm.id}')" style="margin-top:10px">+ Registrar gasto</button>
+      </div>
+    </div>`;
+}
+
+function openModalGastoInmueble(inmId) {
+  const inm = STATE.inmuebles.find(x => x.id === inmId);
+  if (!inm) return;
+  // Poblar select de inmuebles
+  const selInm = document.getElementById('gi-inmueble');
+  selInm.innerHTML = STATE.inmuebles.map(i => `<option value="${i.id}" ${i.id===inmId?'selected':''}>${i.nombre}</option>`).join('');
+  actualizarConceptosGasto();
+  // Mes actual
+  document.getElementById('gi-mes').value = new Date().toISOString().slice(0,7);
+  document.getElementById('gi-monto').value = '';
+  document.getElementById('gi-nota').value = '';
+  openModal('modal-gasto-inmueble');
+}
+
+function actualizarConceptosGasto() {
+  const inmId = document.getElementById('gi-inmueble').value;
+  const inm = STATE.inmuebles.find(x => x.id === inmId);
+  const sel = document.getElementById('gi-concepto');
+  if (!inm) { sel.innerHTML = ''; return; }
+  sel.innerHTML = inm.gastos.map(g => `<option value="${g}">${g}</option>`).join('');
+}
+
+function guardarGastoInmueble() {
+  const inmId = document.getElementById('gi-inmueble').value;
+  const concepto = document.getElementById('gi-concepto').value;
+  const mes = document.getElementById('gi-mes').value;
+  const monto = parseFloat(document.getElementById('gi-monto').value) || 0;
+  const nota = document.getElementById('gi-nota').value.trim();
+  if (!inmId || !concepto || !mes || !monto) { toast("Completá todos los campos"); return; }
+  if (!STATE.gastosInmuebles) STATE.gastosInmuebles = {};
+  if (!STATE.gastosInmuebles[inmId]) STATE.gastosInmuebles[inmId] = [];
+  STATE.gastosInmuebles[inmId].push({ concepto, mes, monto, nota, fecha: new Date().toISOString().slice(0,10) });
+  saveLocal();
+  closeModal('modal-gasto-inmueble');
+  if (inmuebleActualId === inmId) renderDetalleInmueble();
+  toast("Gasto registrado ✓");
+}
+
+function eliminarGastoInmueble(inmId, idx) {
+  if (!STATE.gastosInmuebles || !STATE.gastosInmuebles[inmId]) return;
+  STATE.gastosInmuebles[inmId].splice(idx, 1);
+  saveLocal();
+  renderDetalleInmueble();
+  toast("Gasto eliminado");
+}
+
+function openModalDocInmueble(inmId) {
+  docInmuebleId = inmId;
+  document.getElementById('doc-nombre').value = '';
+  document.getElementById('doc-tipo').value = 'titulo';
+  document.getElementById('doc-link').value = '';
+  document.getElementById('doc-nota').value = '';
+  openModal('modal-doc-inmueble');
+}
+
+function guardarDocInmueble() {
+  const inm = STATE.inmuebles.find(x => x.id === docInmuebleId);
+  if (!inm) return;
+  const nombre = document.getElementById('doc-nombre').value.trim();
+  const tipo = document.getElementById('doc-tipo').value;
+  const link = document.getElementById('doc-link').value.trim();
+  const nota = document.getElementById('doc-nota').value.trim();
+  if (!nombre) { toast("Ingresá un nombre"); return; }
+  if (!inm.docs) inm.docs = [];
+  inm.docs.push({ nombre, tipo, link, nota, fecha: new Date().toISOString().slice(0,10) });
+  saveLocal();
+  closeModal('modal-doc-inmueble');
+  if (inmuebleActualId === docInmuebleId) renderDetalleInmueble();
+  toast("Documento agregado ✓");
+}
+
+function eliminarDocInmueble(idx) {
+  const inm = STATE.inmuebles.find(x => x.id === inmuebleActualId);
+  if (!inm || !inm.docs) return;
+  inm.docs.splice(idx, 1);
+  saveLocal();
+  renderDetalleInmueble();
+  toast("Documento eliminado");
+}
 
 window.addEventListener("load", () => {
   const cid = getClientId();
