@@ -948,9 +948,11 @@ function saveLocal() { localStorage.setItem("rental_state", JSON.stringify(STATE
 function loadLocalData() {
   const s = localStorage.getItem("rental_state");
   if (s) { try { STATE = JSON.parse(s); } catch(e) {} }
-  // Inicializar inmuebles si no existen (migración de datos viejos)
-  if (!STATE.inmuebles || STATE.inmuebles.length === 0) {
+  // Migración: poblar inmuebles si no existen o están vacíos
+  if (!Array.isArray(STATE.inmuebles) || STATE.inmuebles.length === 0 || !STATE.inmuebles[0].id) {
     STATE.inmuebles = JSON.parse(JSON.stringify(INMUEBLES_DEFAULT));
+    // Guardar inmediatamente para que Drive también lo tenga
+    localStorage.setItem("rental_state", JSON.stringify(STATE));
   }
   if (!STATE.gastosInmuebles) STATE.gastosInmuebles = {};
 }
