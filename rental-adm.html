@@ -761,8 +761,8 @@ const INMUEBLES_DEFAULT = [
   { id: "inm2", nombre: "9 de Julio 2656 (Sosa)", direccion: "9 de Julio 2656, Santa Fe", tipo: "departamento", alquilado: true, gastos: ["Expensas", "Electricidad", "Gas (Litoral Gas)"], docs: [] },
   { id: "inm3", nombre: "Saavedra 1571, Santo Tomé (Popp)", direccion: "Saavedra 1571, Santo Tomé", tipo: "casa", alquilado: true, gastos: ["Tasa Municipal Santo Tomé", "Impuesto Inmobiliario", "Agua"], docs: [] },
   { id: "inm4", nombre: "Cochabamba 4415 (Kemmerer/Verolin)", direccion: "Cochabamba 4415, Santa Fe", tipo: "casa", alquilado: true, gastos: ["Impuesto Inmobiliario", "Tasa Municipal", "Gas", "Electricidad"], docs: [] },
-  { id: "inm5", nombre: "Dpto. Catamarca - Torre Francisca", direccion: "Catamarca, Santa Fe (Torre Francisca)", tipo: "departamento", alquilado: false, gastos: ["Expensas", "Impuesto Municipal", "Agua", "Gas"], docs: [] },
-  { id: "inm6", nombre: "Dpto. Av. Córdoba, CABA", direccion: "Avenida Córdoba, CABA", tipo: "departamento", alquilado: false, gastos: ["Expensas", "ABL", "Electricidad"], docs: [] },
+  { id: "inm5", nombre: "Dpto. Catamarca - Torre Francisca", direccion: "Catamarca, Santa Fe (Torre Francisca)", tipo: "departamento", alquilado: true, gastos: ["Expensas", "Impuesto Municipal", "Agua", "Gas"], docs: [] },
+  { id: "inm6", nombre: "Dpto. Av. Córdoba, CABA", direccion: "Avenida Córdoba, CABA", tipo: "departamento", alquilado: true, gastos: ["Expensas", "ABL", "Electricidad"], docs: [] },
   { id: "inm7", nombre: "Casa Arroyo Leyes", direccion: "Arroyo Leyes, Santa Fe", tipo: "casa", alquilado: false, gastos: ["Impuesto Inmobiliario", "Electricidad"], docs: [] },
   { id: "inm8", nombre: "Dpto. Urquiza (Kees)", direccion: "Urquiza, Santa Fe", tipo: "departamento", alquilado: true, gastos: ["Expensas", "Tasa Municipal", "Impuesto Inmobiliario", "Agua"], docs: [] },
   { id: "inm9", nombre: "Casa La Tatenguita (Rot Weib)", direccion: "La Tatenguita, Santo Tomé", tipo: "casa", alquilado: true, gastos: ["Tasa Municipal Santo Tomé", "Impuesto Inmobiliario", "Expensas La Tatenguita"], docs: [] },
@@ -936,6 +936,19 @@ function migrarState() {
   // Poblar inmuebles si vienen vacíos de Drive (migración)
   if (!Array.isArray(STATE.inmuebles) || STATE.inmuebles.length === 0 || !STATE.inmuebles[0]?.id) {
     STATE.inmuebles = JSON.parse(JSON.stringify(INMUEBLES_DEFAULT));
+  } else {
+    // Parchar campos que hayan cambiado en INMUEBLES_DEFAULT pero ya existen en Drive
+    INMUEBLES_DEFAULT.forEach(def => {
+      const idx = STATE.inmuebles.findIndex(x => x.id === def.id);
+      if (idx === -1) return;
+      // Agregar gastos nuevos que no estén ya en el inmueble
+      if (!STATE.inmuebles[idx].gastos) STATE.inmuebles[idx].gastos = def.gastos;
+      // Corregir alquilado si el default cambió y el inmueble no tiene datos propios aún
+      // (solo aplica si registrales vacíos = nunca se editó manualmente)
+      if (typeof STATE.inmuebles[idx]._alquiladoManual === 'undefined') {
+        STATE.inmuebles[idx].alquilado = def.alquilado;
+      }
+    });
   }
   if (!STATE.gastosInmuebles) STATE.gastosInmuebles = {};
   // Guardar migración en localStorage y subir a Drive
@@ -2339,7 +2352,10 @@ function renderDetalleInmueble() {
             <div style="font-size:18px;font-weight:800">${tipoIcon} ${inm.nombre}</div>
             <div style="color:var(--muted);font-size:13px;margin-top:4px">${inm.direccion}</div>
           </div>
-          <span class="badge ${inm.alquilado ? 'badge-green' : ''}" style="${!inm.alquilado ? 'background:var(--amber-lt);color:var(--amber)' : ''}">${inm.alquilado ? 'Alquilado' : 'Libre'}</span>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+            <span class="badge ${inm.alquilado ? 'badge-green' : ''}" style="${!inm.alquilado ? 'background:var(--amber-lt);color:var(--amber)' : ''}">${inm.alquilado ? 'Alquilado' : 'Libre'}</span>
+            <button onclick="toggleAlquilado('${inm.id}')" class="btn btn-ghost btn-sm" style="font-size:11px">🔄 Cambiar estado</button>
+          </div>
         </div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
           ${inm.gastos.map(g => `<span class="badge badge-navy" style="font-size:11px">${g}</span>`).join('')}
@@ -2518,6 +2534,17 @@ function toggleCargoInquilino(inmId, idx) {
   STATE.gastosInmuebles[inmId][idx].cargoInquilino = !STATE.gastosInmuebles[inmId][idx].cargoInquilino;
   saveLocal();
   renderDetalleInmueble();
+}
+
+function toggleAlquilado(inmId) {
+  const inm = STATE.inmuebles.find(x => x.id === inmId);
+  if (!inm) return;
+  inm.alquilado = !inm.alquilado;
+  inm._alquiladoManual = true; // marca que fue cambiado manualmente, migrarState no lo sobreescribirá
+  saveLocal();
+  renderDetalleInmueble();
+  renderInmuebles();
+  toast(`${inm.nombre}: marcado como ${inm.alquilado ? 'alquilado ✓' : 'libre'}`);
 }
 
 function openModalDocInmueble(inmId) {
