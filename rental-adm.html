@@ -408,7 +408,12 @@
     <div class="modal-title" id="modal-contrato-title">Nuevo contrato</div>
     <div class="gap">
       <div class="form-group"><label class="form-label">Inquilino</label><input id="f-inquilino" class="form-input" placeholder="Nombre completo"></div>
-      <div class="form-group"><label class="form-label">Propiedad</label><input id="f-propiedad" class="form-input" placeholder="Dirección"></div>
+      <div class="form-group"><label class="form-label">Inmueble</label>
+        <select id="f-inmueble" class="form-input" onchange="onInmuebleContratoChange()">
+          <option value="">— Sin vincular —</option>
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">Propiedad (dirección)</label><input id="f-propiedad" class="form-input" placeholder="Se completa automático al vincular"></div>
       <div class="grid-2">
         <div class="form-group"><label class="form-label">Inicio</label><input id="f-inicio" type="date" class="form-input"></div>
         <div class="form-group"><label class="form-label">Vencimiento</label><input id="f-fin" type="date" class="form-input"></div>
@@ -664,6 +669,10 @@
       <div class="form-group"><label class="form-label">Mes</label><input id="gi-mes" type="month" class="form-input"></div>
       <div class="form-group"><label class="form-label">Monto ($)</label><input id="gi-monto" type="number" class="form-input" placeholder="0"></div>
       <div class="form-group"><label class="form-label">Notas (opcional)</label><input id="gi-nota" type="text" class="form-input" placeholder="Nro. boleta, período, etc."></div>
+      <div class="form-group" style="display:flex;align-items:center;gap:10px;padding:8px 0">
+        <input type="checkbox" id="gi-cargo-inquilino" style="width:18px;height:18px;cursor:pointer">
+        <label for="gi-cargo-inquilino" style="cursor:pointer;font-size:14px;font-weight:600">A cargo del inquilino <span style="font-weight:400;color:var(--muted)">(se suma en cuenta corriente y WhatsApp)</span></label>
+      </div>
       <div class="grid-2">
         <button class="btn btn-ghost" onclick="closeModal('modal-gasto-inmueble')">Cancelar</button>
         <button class="btn btn-green" onclick="guardarGastoInmueble()">Guardar</button>
@@ -1034,8 +1043,11 @@ function renderCuentaCorriente(cid) {
   while (y < hy || (y === hy && m <= hm)) {
     const mes = `${y}-${String(m).padStart(2,"0")}`;
     const canon = canonEnMes(c, mes);
-    // adicionales
-    const adicionales = (c.conceptos||[]).reduce((s, con) => s + ((con.montos||{})[mes]||0), 0);
+    // adicionales manuales del contrato
+    const adicionalesContrato = (c.conceptos||[]).reduce((s, con) => s + ((con.montos||{})[mes]||0), 0);
+    // gastos del inmueble vinculado a cargo del inquilino
+    const adicionalesInmueble = totalGastosInquilinoMes(c, mes);
+    const adicionales = adicionalesContrato + adicionalesInmueble;
     const devengado = canon + adicionales;
     // pagos
     const pagos = (c.pagos||[]).filter(p => p.mes === mes);
@@ -1406,6 +1418,7 @@ function renderDetalle() {
       </div>
     </div>
     ${[
+      ["Inmueble", (() => { const inm = STATE.inmuebles.find(x => x.id === c.inmuebleId); return inm ? `<button onclick="abrirInmueble('${inm.id}')" style="background:none;border:none;color:var(--green);cursor:pointer;font-weight:700;padding:0;font-size:13px">🏠 ${inm.nombre} →</button>` : '<span style="color:var(--muted);font-size:12px">Sin vincular</span>'; })()],
       ["Propiedad", c.propiedad],
       ["Inicio", fmtFecha(c.inicio)],
       ["Vencimiento", fmtFecha(c.fin)],
@@ -1605,6 +1618,19 @@ function guardarMontoConcepto() {
 // ══════════════════════════════════════════════════════════════
 let editandoContratoId = null;
 
+function poblarSelectorInmueble(seleccionado) {
+  const sel = document.getElementById("f-inmueble");
+  sel.innerHTML = `<option value="">— Sin vincular —</option>` +
+    (STATE.inmuebles||[]).map(inm => `<option value="${inm.id}" ${inm.id===seleccionado?'selected':''}>${inm.nombre}</option>`).join('');
+}
+
+function onInmuebleContratoChange() {
+  const inmId = document.getElementById("f-inmueble").value;
+  if (!inmId) return;
+  const inm = STATE.inmuebles.find(x => x.id === inmId);
+  if (inm) document.getElementById("f-propiedad").value = inm.direccion;
+}
+
 function openModalContrato() {
   editandoContratoId = null;
   document.getElementById("modal-contrato-title").textContent = "Nuevo contrato";
@@ -1612,6 +1638,7 @@ function openModalContrato() {
   ["f-inquilino","f-propiedad","f-fin","f-canon","f-telefono","f-tasa"].forEach(id => document.getElementById(id).value = "");
   document.getElementById("f-inicio").value = new Date().toISOString().slice(0,10);
   document.getElementById("f-ajuste").value = "3";
+  poblarSelectorInmueble("");
   openModal("modal-contrato");
 }
 
@@ -1629,6 +1656,7 @@ function editarContrato(cid) {
   document.getElementById("f-ajuste").value = c.ajusteMeses || "3";
   document.getElementById("f-telefono").value = c.telefono || "";
   document.getElementById("f-tasa").value = c.tasaMora || "";
+  poblarSelectorInmueble(c.inmuebleId || "");
   openModal("modal-contrato");
 }
 
@@ -1720,6 +1748,7 @@ function migrarConceptosBase() {
 
 function guardarContrato() {
   const inq = document.getElementById("f-inquilino").value.trim();
+  const inmuebleId = document.getElementById("f-inmueble").value || null;
   const prop = document.getElementById("f-propiedad").value.trim();
   const inicio = document.getElementById("f-inicio").value;
   const fin = document.getElementById("f-fin").value;
@@ -1731,10 +1760,10 @@ function guardarContrato() {
 
   if (editandoContratoId) {
     const idx = STATE.contratos.findIndex(x => x.id === editandoContratoId);
-    STATE.contratos[idx] = { ...STATE.contratos[idx], inquilino: inq, propiedad: prop, inicio, fin, canonInicial: canon, ajusteMeses: ajuste, telefono, tasaMora };
+    STATE.contratos[idx] = { ...STATE.contratos[idx], inquilino: inq, inmuebleId, propiedad: prop, inicio, fin, canonInicial: canon, ajusteMeses: ajuste, telefono, tasaMora };
     toast("Contrato actualizado ✓");
   } else {
-    STATE.contratos.push({ id: uid(), inquilino: inq, propiedad: prop, inicio, fin, canonInicial: canon, ajusteMeses: ajuste, telefono, tasaMora, pagos: [], ajustes: [], deposito: canon, conceptos: conceptosIniciales() });
+    STATE.contratos.push({ id: uid(), inquilino: inq, inmuebleId, propiedad: prop, inicio, fin, canonInicial: canon, ajusteMeses: ajuste, telefono, tasaMora, pagos: [], ajustes: [], deposito: canon, conceptos: conceptosIniciales() });
     toast("Contrato guardado ✓");
   }
   closeModal("modal-contrato");
@@ -1843,9 +1872,12 @@ function generarMensajeWA(c, mesStr, canon) {
   const nombres = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   const mesNombre = nombres[parseInt(m)-1];
 
-  // Conceptos adicionales del mes
+  // Conceptos adicionales manuales del contrato
   const conceptos = (c.conceptos||[]).filter(con => (con.montos||{})[mesStr]);
-  const totalAdicionales = conceptos.reduce((s, con) => s + (con.montos[mesStr]||0), 0);
+  // Gastos del inmueble vinculado a cargo del inquilino
+  const gastosInm = gastosInquilinoMes(c, mesStr);
+  const totalAdicionales = conceptos.reduce((s, con) => s + (con.montos[mesStr]||0), 0)
+    + gastosInm.reduce((s, g) => s + (g.monto||0), 0);
   const totalGeneral = canon + totalAdicionales;
 
   let detalle = `• Alquiler:     ${fmt(canon)}`;
@@ -1853,7 +1885,11 @@ function generarMensajeWA(c, mesStr, canon) {
     const label = con.descripcion.padEnd(14);
     detalle += `\n• ${label} ${fmt(con.montos[mesStr])}`;
   });
-  if (conceptos.length > 0) {
+  gastosInm.forEach(g => {
+    const label = g.concepto.padEnd(14);
+    detalle += `\n• ${label} ${fmt(g.monto)}`;
+  });
+  if (conceptos.length > 0 || gastosInm.length > 0) {
     detalle += `\n${"─".repeat(35)}\n• TOTAL:        ${fmt(totalGeneral)}`;
   }
 
@@ -2182,6 +2218,18 @@ function calcGastosMesInmueble(inmId, mes) {
   return gastos.filter(g => g.mes === mes).reduce((s, g) => s + (g.monto || 0), 0);
 }
 
+// Gastos del inmueble vinculado a un contrato, a cargo del inquilino, para un mes dado
+function gastosInquilinoMes(contrato, mes) {
+  const inmId = contrato.inmuebleId;
+  if (!inmId) return [];
+  const gastos = (STATE.gastosInmuebles || {})[inmId] || [];
+  return gastos.filter(g => g.mes === mes && g.cargoInquilino);
+}
+
+function totalGastosInquilinoMes(contrato, mes) {
+  return gastosInquilinoMes(contrato, mes).reduce((s, g) => s + (g.monto || 0), 0);
+}
+
 function abrirInmueble(id) {
   inmuebleActualId = id;
   const inm = STATE.inmuebles.find(x => x.id === id);
@@ -2235,6 +2283,11 @@ function renderDetalleInmueble() {
           <div>
             <span style="font-size:14px">${g.concepto}</span>
             ${g.nota ? `<span style="font-size:11px;color:var(--muted);margin-left:6px">${g.nota}</span>` : ''}
+            <div style="margin-top:3px">
+              <button onclick="toggleCargoInquilino('${inm.id}',${idx})" style="background:${g.cargoInquilino?'var(--green-lt)':'var(--border)'};color:${g.cargoInquilino?'var(--green)':'var(--muted)'};border:none;border-radius:12px;padding:2px 8px;font-size:11px;font-weight:700;cursor:pointer">
+                👤 ${g.cargoInquilino ? 'A cargo inquilino' : 'Cargo propietario'}
+              </button>
+            </div>
           </div>
           <div style="display:flex;align-items:center;gap:10px">
             <span style="font-weight:600">$${(g.monto||0).toLocaleString('es-AR')}</span>
@@ -2259,6 +2312,18 @@ function renderDetalleInmueble() {
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
           ${inm.gastos.map(g => `<span class="badge badge-navy" style="font-size:11px">${g}</span>`).join('')}
         </div>
+        ${(() => {
+          const contratoActivo = STATE.contratos.find(c => c.inmuebleId === inm.id && (!c.estadoManual) && c.fin >= new Date().toISOString().slice(0,10));
+          if (contratoActivo) return `<div style="margin-top:12px;background:var(--green-lt);border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-size:11px;color:var(--green);font-weight:700;text-transform:uppercase">Contrato activo</div>
+              <div style="font-weight:700;font-size:14px">${contratoActivo.inquilino}</div>
+              <div style="font-size:12px;color:var(--muted)">Vence: ${contratoActivo.fin}</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="contratoActualId='${contratoActivo.id}';renderDetalle();showView('detalle')">Ver contrato →</button>
+          </div>`;
+          return '';
+        })()}
         <div style="margin-top:14px;display:flex;gap:8px">
           <button class="btn btn-primary btn-sm" onclick="openModalGastoInmueble('${inm.id}')">+ Registrar gasto</button>
           <button class="btn btn-ghost btn-sm" onclick="openModalDocInmueble('${inm.id}')">📄 Agregar doc</button>
@@ -2295,6 +2360,7 @@ function openModalGastoInmueble(inmId) {
   document.getElementById('gi-mes').value = new Date().toISOString().slice(0,7);
   document.getElementById('gi-monto').value = '';
   document.getElementById('gi-nota').value = '';
+  document.getElementById('gi-cargo-inquilino').checked = false;
   openModal('modal-gasto-inmueble');
 }
 
@@ -2312,10 +2378,11 @@ function guardarGastoInmueble() {
   const mes = document.getElementById('gi-mes').value;
   const monto = parseFloat(document.getElementById('gi-monto').value) || 0;
   const nota = document.getElementById('gi-nota').value.trim();
+  const cargoInquilino = document.getElementById('gi-cargo-inquilino').checked;
   if (!inmId || !concepto || !mes || !monto) { toast("Completá todos los campos"); return; }
   if (!STATE.gastosInmuebles) STATE.gastosInmuebles = {};
   if (!STATE.gastosInmuebles[inmId]) STATE.gastosInmuebles[inmId] = [];
-  STATE.gastosInmuebles[inmId].push({ concepto, mes, monto, nota, fecha: new Date().toISOString().slice(0,10) });
+  STATE.gastosInmuebles[inmId].push({ concepto, mes, monto, nota, cargoInquilino, fecha: new Date().toISOString().slice(0,10) });
   saveLocal();
   closeModal('modal-gasto-inmueble');
   if (inmuebleActualId === inmId) renderDetalleInmueble();
@@ -2328,6 +2395,13 @@ function eliminarGastoInmueble(inmId, idx) {
   saveLocal();
   renderDetalleInmueble();
   toast("Gasto eliminado");
+}
+
+function toggleCargoInquilino(inmId, idx) {
+  if (!STATE.gastosInmuebles || !STATE.gastosInmuebles[inmId]) return;
+  STATE.gastosInmuebles[inmId][idx].cargoInquilino = !STATE.gastosInmuebles[inmId][idx].cargoInquilino;
+  saveLocal();
+  renderDetalleInmueble();
 }
 
 function openModalDocInmueble(inmId) {
