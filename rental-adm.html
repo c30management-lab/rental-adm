@@ -705,6 +705,38 @@
   </div>
 </div>
 
+<!-- Modal: Datos registrales del inmueble -->
+<div id="modal-registrales" class="modal-bg">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-title">📋 Datos registrales</div>
+    <div class="gap">
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label">Partida inmobiliaria (API)</label><input id="reg-partida" class="form-input" placeholder="Ej: 00-00-000-000000-0000"></div>
+        <div class="form-group"><label class="form-label">Padrón tasa municipal (TGI)</label><input id="reg-padron" class="form-input" placeholder="Ej: 123456"></div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label">Nº medidor EPE / EDESAL</label><input id="reg-epe" class="form-input" placeholder="Ej: 123456789"></div>
+        <div class="form-group"><label class="form-label">Nº cliente Litoral Gas</label><input id="reg-gas" class="form-input" placeholder="Ej: 00000000"></div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label">Nº cliente ASSA (agua)</label><input id="reg-agua" class="form-input" placeholder="Ej: 000000-0"></div>
+        <div class="form-group"><label class="form-label">NIC / Admin. expensas</label><input id="reg-expensas" class="form-input" placeholder="Administrador o NIC"></div>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <label class="form-label" style="margin:0">Otros datos</label>
+          <button type="button" onclick="agregarFilaRegistral()" class="btn btn-ghost btn-sm">+ Agregar</button>
+        </div>
+        <div id="reg-extras"></div>
+      </div>
+      <div class="grid-2">
+        <button class="btn btn-ghost" onclick="closeModal('modal-registrales')">Cancelar</button>
+        <button class="btn btn-green" onclick="guardarRegistrales()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: Cargar IPC -->
 <div id="modal-ipc" class="modal-bg">
   <div class="modal">
@@ -2331,6 +2363,28 @@ function renderDetalleInmueble() {
       </div>
 
       <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <div class="card-title" style="margin:0">📋 Datos registrales</div>
+          <button class="btn btn-ghost btn-sm" onclick="openModalRegistrales('${inm.id}')">✏ Editar</button>
+        </div>
+        ${(() => {
+          const r = inm.registrales || {};
+          const fijos = [
+            ['Partida inmobiliaria (API)', r.partida],
+            ['Padrón tasa municipal (TGI)', r.padron],
+            ['Nº medidor EPE / EDESAL', r.epe],
+            ['Nº cliente Litoral Gas', r.gas],
+            ['Nº cliente ASSA (agua)', r.agua],
+            ['NIC / Admin. expensas', r.expensas],
+          ].filter(([,v]) => v);
+          const extras = r.extras || [];
+          const todos = [...fijos, ...extras.map(e => [e.clave, e.valor])].filter(([,v]) => v);
+          if (todos.length === 0) return `<div style="color:var(--muted);font-size:13px">Sin datos cargados. <button onclick="openModalRegistrales('${inm.id}')" style="background:none;border:none;color:var(--green);cursor:pointer;font-weight:700;padding:0">Cargar ahora →</button></div>`;
+          return todos.map(([k,v]) => `<div class="row-item"><span class="muted" style="font-size:13px">${k}</span><span style="font-weight:700;font-family:monospace;font-size:13px">${v}</span></div>`).join('');
+        })()}
+      </div>
+
+      <div class="card">
         <div class="card-title">📄 Documentos</div>
         ${docsHtml}
         <button class="btn btn-ghost btn-sm" onclick="openModalDocInmueble('${inm.id}')" style="margin-top:10px">+ Agregar documento</button>
@@ -2347,6 +2401,68 @@ function renderDetalleInmueble() {
         <button class="btn btn-primary btn-sm" onclick="openModalGastoInmueble('${inm.id}')" style="margin-top:10px">+ Registrar gasto</button>
       </div>
     </div>`;
+}
+
+// ── Datos registrales ──
+let registralesInmId = null;
+
+function openModalRegistrales(inmId) {
+  registralesInmId = inmId;
+  const inm = STATE.inmuebles.find(x => x.id === inmId);
+  if (!inm) return;
+  const r = inm.registrales || {};
+  document.getElementById('reg-partida').value = r.partida || '';
+  document.getElementById('reg-padron').value = r.padron || '';
+  document.getElementById('reg-epe').value = r.epe || '';
+  document.getElementById('reg-gas').value = r.gas || '';
+  document.getElementById('reg-agua').value = r.agua || '';
+  document.getElementById('reg-expensas').value = r.expensas || '';
+  // Extras
+  const extras = r.extras || [];
+  const cont = document.getElementById('reg-extras');
+  cont.innerHTML = extras.map((e, i) => filaExtraHTML(i, e.clave, e.valor)).join('');
+  openModal('modal-registrales');
+}
+
+function filaExtraHTML(i, clave, valor) {
+  return `<div style="display:flex;gap:8px;margin-bottom:6px" id="reg-extra-${i}">
+    <input class="form-input" style="flex:1" placeholder="Campo (ej: ARCA CUIT)" value="${clave||''}" oninput="this.dataset.clave=this.value" data-clave="${clave||''}">
+    <input class="form-input" style="flex:1" placeholder="Valor" value="${valor||''}" oninput="this.dataset.valor=this.value" data-valor="${valor||''}">
+    <button type="button" onclick="this.closest('[id]').remove()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:0 4px">✕</button>
+  </div>`;
+}
+
+function agregarFilaRegistral() {
+  const cont = document.getElementById('reg-extras');
+  const i = cont.children.length;
+  const div = document.createElement('div');
+  div.innerHTML = filaExtraHTML(i, '', '');
+  cont.appendChild(div.firstElementChild);
+}
+
+function guardarRegistrales() {
+  const inm = STATE.inmuebles.find(x => x.id === registralesInmId);
+  if (!inm) return;
+  const extras = [];
+  document.getElementById('reg-extras').querySelectorAll('div[id^="reg-extra"]').forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const clave = inputs[0].value.trim();
+    const valor = inputs[1].value.trim();
+    if (clave && valor) extras.push({ clave, valor });
+  });
+  inm.registrales = {
+    partida: document.getElementById('reg-partida').value.trim(),
+    padron: document.getElementById('reg-padron').value.trim(),
+    epe: document.getElementById('reg-epe').value.trim(),
+    gas: document.getElementById('reg-gas').value.trim(),
+    agua: document.getElementById('reg-agua').value.trim(),
+    expensas: document.getElementById('reg-expensas').value.trim(),
+    extras,
+  };
+  saveLocal();
+  closeModal('modal-registrales');
+  renderDetalleInmueble();
+  toast('Datos registrales guardados ✓');
 }
 
 function openModalGastoInmueble(inmId) {
